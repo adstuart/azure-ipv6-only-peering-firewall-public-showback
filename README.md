@@ -44,6 +44,16 @@ IPv6 distinguishes the spokes before Firewall performs public SNAT. The original
 
 Both allowed requests returned a certificate-verified HTTP 200. A separate IPv6 source check confirmed that each spoke used the same public firewall IP. All six IPv6 application-rule records, including the two default denies, showed the originating workload's unique private IPv6 address.
 
-**When to use it:** This is a preview result for IPv6-capable workloads and destinations, not a way to route unchanged IPv4 traffic through overlapping spokes. IPv4-only destinations would need a separate translation or egress design; NAT64 was not tested. Azure Firewall must be dual-stack for this design. The IPv6 preview does not support IPv6 DNAT, IDPS, explicit proxy, IP Groups, or Virtual WAN secured-hub firewalls.
+## Reaching IPv4-only destinations with NAT64
 
-References: [IPv6-only VNet peering](https://learn.microsoft.com/en-us/azure/virtual-network/configure-ipv6-only-vnet-peering), [Azure Firewall dual-stack preview](https://learn.microsoft.com/en-us/azure/firewall/deploy-dual-stack-firewall), and [Azure user-defined routes](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview#user-defined-routes).
+The spoke `::/0` route still pointed to the dual-stack firewall. A NAT64-enabled Azure NAT Gateway StandardV2 was attached to `AzureFirewallSubnet`, not used as a route next hop. The NAT gateway had public IPv4 and IPv6 addresses. Clients connected to synthesized `64:ff9b::/96` destinations over IPv6.
+
+| What we tested | Result |
+|---|---|
+| An exact destination IP network rule for one spoke | Two certificate-verified HTTPS requests reached an IPv4-only origin, which saw the NAT gateway's public IPv4. The other spoke was blocked. |
+| Native IPv6 HTTPS alongside NAT64 | Worked from both spokes after a public IPv6 address was added to the NAT gateway. Direct IPv4 egress remained blocked. |
+| A hostname-based application rule for the IPv4-only origin | The firewall matched the rule but denied the connection after its own DNS lookup returned no AAAA record. Client-side address synthesis alone was not enough. |
+
+**When to use it:** This preview design covers native IPv6 HTTPS and demonstrated NAT64 for known destinations with IP-based firewall rules. Automatic DNS64 and hostname-based policy for translated traffic were not demonstrated. Workloads must initiate IPv6 connections; unchanged IPv4 traffic does not use this path. Azure Firewall must be dual-stack. The IPv6 preview does not support IPv6 DNAT, IDPS, explicit proxy, IP Groups, or Virtual WAN secured-hub firewalls.
+
+References: [IPv6-only VNet peering](https://learn.microsoft.com/en-us/azure/virtual-network/configure-ipv6-only-vnet-peering), [Azure Firewall dual-stack preview](https://learn.microsoft.com/en-us/azure/firewall/deploy-dual-stack-firewall), [Azure user-defined routes](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview#user-defined-routes), and [Azure NAT Gateway NAT64](https://learn.microsoft.com/en-us/azure/nat-gateway/nat-gateway-resource#nat64).
